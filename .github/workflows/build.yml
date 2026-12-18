@@ -1,0 +1,1443 @@
+name: Build APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, master]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platforms;android-34 build-tools;34.0.0'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Tạo project
+        run: |
+          set -e
+          rm -rf autoclick
+          mkdir -p autoclick/.
+          cat > autoclick/settings.gradle <<'ACEOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "AutoClick"
+          include ':app'
+          ACEOF
+          mkdir -p autoclick/.
+          cat > autoclick/build.gradle <<'ACEOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          ACEOF
+          mkdir -p autoclick/.
+          cat > autoclick/gradle.properties <<'ACEOF'
+          org.gradle.jvmargs=-Xmx3g
+          android.useAndroidX=false
+          android.nonTransitiveRClass=true
+          ACEOF
+          mkdir -p autoclick/app
+          cat > autoclick/app/build.gradle <<'ACEOF'
+          plugins {
+              id 'com.android.application'
+          }
+          android {
+              namespace 'com.tuchay.autoclick'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.tuchay.autoclick'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          ACEOF
+          mkdir -p autoclick/app/src/main
+          cat > autoclick/app/src/main/AndroidManifest.xml <<'ACEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="@string/app_name"
+                  android:allowBackup="false"
+                  android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden"
+                      android:windowSoftInputMode="adjustResize">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+                  <service
+                      android:name=".ClickService"
+                      android:exported="true"
+                      android:label="@string/app_name"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data
+                          android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_config" />
+                  </service>
+              </application>
+          </manifest>
+          ACEOF
+          mkdir -p autoclick/app/src/main/res/values
+          cat > autoclick/app/src/main/res/values/strings.xml <<'ACEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <string name="app_name">Auto Click</string>
+              <string name="desc">Cho phép Auto Click tự động chạm lên màn hình theo các điểm bạn đặt.</string>
+          </resources>
+          ACEOF
+          mkdir -p autoclick/app/src/main/res/xml
+          cat > autoclick/app/src/main/res/xml/accessibility_config.xml <<'ACEOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:accessibilityFlags="flagRequestFilterKeyEvents"
+              android:canPerformGestures="true"
+              android:canRequestFilterKeyEvents="true"
+              android:description="@string/desc"
+              android:notificationTimeout="100" />
+          ACEOF
+          mkdir -p autoclick/app/src/main/assets
+          cat > autoclick/app/src/main/assets/index.html <<'ACEOF'
+          <!DOCTYPE html>
+          <html lang="vi">
+          <head>
+          <meta charset="utf-8">
+          <title>Mô phỏng app Auto Click</title>
+          <meta name="claude:search" content="Bản mô phỏng đầy đủ của app auto click trên điện thoại: trang chính, quản lý kịch bản nhiều điểm chạm với độ trễ riêng, cài đặt bảng điều khiển nổi, và màn hình thử có bảng điều khiển kéo thả. Giống Tap Loop, auto clicker, macro chạm.">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <style>
+          :root{--bg:#f3f6f5;--card:#fff;--tx:#11201c;--mut:#5d716b;--ac:#1fa57a;--acx:#fff;--bd:#d5e0dc;--sel:#e0f5ee;--dn:#d64545;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+          @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1714;--card:#16251f;--tx:#e6f3ee;--mut:#8aa59c;--ac:#5be0b0;--acx:#06251a;--bd:#274037;--sel:#1d3b30;--dn:#ff7a7a}}
+          :root[data-theme="dark"]{--bg:#0d1714;--card:#16251f;--tx:#e6f3ee;--mut:#8aa59c;--ac:#5be0b0;--acx:#06251a;--bd:#274037;--sel:#1d3b30;--dn:#ff7a7a}
+          *{box-sizing:border-box}
+          body{margin:0;background-color:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
+          .wrap{max-width:460px;margin:0 auto;padding:10px 12px 90px}
+          h1{font-size:19px;margin:6px 0 2px}h2{font-size:14px;color:var(--mut);margin:16px 0 8px;font-weight:600}
+          .sub{color:var(--mut);font-size:13px;margin:0 0 10px}
+          .card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-bottom:10px}
+          button{font-family:inherit;color:var(--tx)}
+          .btn{width:100%;padding:13px;border:0;border-radius:12px;background:var(--ac);color:var(--acx);font-size:16px;font-weight:700}
+          .btn2{padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);font-size:14px}
+          .btn2.dn{color:var(--dn)}
+          .row{display:flex;gap:8px;align-items:center;justify-content:space-between}
+          .mut{color:var(--mut);font-size:13px}
+          input[type=text],input[type=number]{padding:8px;border-radius:9px;border:1px solid var(--bd);background:var(--bg);color:var(--tx);font-size:15px;font-family:inherit;width:100%}
+          input[type=range]{width:100%;accent-color:var(--ac)}
+          .tabs{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px);z-index:50}
+          .tabs button{flex:1;padding:10px 0;border:0;background:none;font-size:12px;color:var(--mut)}
+          .tabs button b{display:block;font-size:20px;font-weight:400}.tabs .on{color:var(--ac);font-weight:700}
+          .sw{position:relative;width:46px;height:26px;border-radius:13px;background:var(--bd);border:0;flex:none}
+          .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:.15s}
+          .sw.on{background:var(--ac)}.sw.on::after{left:23px}
+          .seg{display:flex;gap:6px}.seg button{flex:1;padding:8px;border:1px solid var(--bd);border-radius:10px;background:var(--bg)}.seg .on{border-color:var(--ac);background:var(--sel);font-weight:700}
+          .sc{display:flex;gap:8px;align-items:center;padding:10px;border:1.5px solid var(--bd);border-radius:12px;margin-bottom:8px;background:var(--bg)}
+          .sc.on{border-color:var(--ac);background:var(--sel)}
+          .pr{display:grid;grid-template-columns:28px 1fr 1fr 78px 32px;gap:6px;align-items:center;margin-bottom:6px;font-size:13px}
+          .dot{width:26px;height:26px;border-radius:50%;background:var(--ac);color:var(--acx);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px}
+          #stage{position:relative;background:var(--card);border:1px solid var(--bd);border-radius:18px;padding:14px;min-height:470px;overflow:hidden;touch-action:manipulation}
+          .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+          .it{border:1.5px solid var(--bd);border-radius:12px;padding:8px 4px;text-align:center;font-size:12px;background:var(--bg)}
+          .it b{display:block;font-size:24px;font-weight:400}.it.sel{border-color:var(--ac);background:var(--sel)}
+          #swap{width:100%;padding:11px;border:0;border-radius:12px;background:var(--ac);color:var(--acx);font-size:16px;font-weight:700;margin-bottom:12px}
+          .pt{position:absolute;width:32px;height:32px;margin:-16px 0 0 -16px;border-radius:50%;background:var(--ac);color:var(--acx);display:flex;align-items:center;justify-content:center;font-weight:700;box-shadow:0 0 0 3px rgba(31,165,122,.3);touch-action:none;z-index:5}
+          .pt.on{transform:scale(1.3)}.run .pt{pointer-events:none}
+          .rip{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid var(--ac);animation:rp .45s ease-out forwards;pointer-events:none;z-index:6}
+          @keyframes rp{to{transform:scale(3.2);opacity:0}}
+          .fp{position:absolute;display:flex;gap:6px;align-items:center;padding:6px 8px;background:#0e2a22;border:2px solid #2d6b57;border-radius:30px;z-index:20;transform-origin:left top}
+          .fp button{width:38px;height:38px;border-radius:50%;border:0;background:#17382e;color:#e6f3ee;font-size:16px}
+          .fp .p{color:#06251a}.fp .act{outline:2px solid #5be0b0}
+          .fp .hd{width:20px;color:#8aa59c;cursor:grab;touch-action:none;text-align:center;user-select:none}
+          .fo{position:absolute;width:40px;height:40px;border-radius:50%;border:0;color:#06251a;z-index:20}
+          #ed{position:absolute;left:10px;right:10px;top:46px;z-index:40;background:var(--card);border:1.5px solid var(--ac);border-radius:14px;padding:12px;box-shadow:0 8px 24px rgba(0,0,0,.35)}
+          #ed label{margin-top:8px}.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+          .fp.v{flex-direction:column}.fp.v .hd{width:38px;height:22px}
+          .fp .rot{position:absolute;top:-32px;left:50%;margin-left:-15px;width:30px;height:30px;font-size:15px;background:#0e2a22;border:1px solid #2d6b57}
+          .eyeb{border:1px solid var(--bd);background:var(--bg);color:var(--tx);border-radius:8px;padding:3px 10px;margin:0 6px;font-size:12px}
+          .eyeb.pri{background:var(--ac);color:var(--acx);border:0;font-weight:700}
+          .mdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+          .chips.scr{overflow-x:auto;flex-wrap:nowrap;margin-top:6px}.chips.scr button{flex:none;padding:7px 12px;white-space:nowrap}
+          #hint{position:absolute;left:0;right:0;top:6px;text-align:center;font-size:12px;color:var(--ac);pointer-events:none}
+          .tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+          .stt{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:10px}.stt b{color:var(--tx)}
+          .st2{display:flex;gap:6px;align-items:center}.st2 input{width:76px;text-align:center}.st2 button{width:38px;height:38px;border-radius:10px;border:1px solid var(--bd);background:var(--bg);font-size:18px}
+          .chips{display:flex;gap:6px;margin-top:10px}.chips button{flex:1;padding:7px 0;border:1px solid var(--bd);border-radius:8px;background:var(--bg);font-size:13px}.chips .on{border-color:var(--ac);background:var(--sel);font-weight:700}
+          #toast{position:fixed;left:12px;right:12px;bottom:76px;max-width:436px;margin:0 auto;background:var(--tx);color:var(--bg);padding:10px 14px;border-radius:12px;font-size:14px;display:none;z-index:60}
+          </style>
+          </head>
+          <body>
+          <div class="wrap">
+            <div id="v-home"></div>
+            <div id="v-scen" hidden></div>
+            <div id="v-set" hidden></div>
+            <div id="v-test" hidden>
+              <h1>Màn hình thử</h1>
+              <p class="sub">Giả lập một màn hình game bất kỳ. Chạm vào số của điểm để chỉnh thời gian. 🗑 xóa điểm, ⟳ xoay menu, ✕ xóa menu khỏi màn hình (kích hoạt lại trong app).</p>
+              <div id="stage">
+                <div id="hint"></div>
+                <div class="mut" style="margin-bottom:6px">Cửa hàng trang bị</div>
+                <div class="grid" id="shop"></div>
+                <button id="swap">Đổi vào trang bị</button>
+                <div class="mut" style="margin-bottom:6px">Đang trang bị</div>
+                <div class="grid" id="eq"></div>
+              </div>
+              <div class="tools">
+                <button class="btn2" id="tScreen">🔒 Tắt màn hình</button>
+                <button class="btn2" id="tBat">🪫 Pin 15%</button>
+                <button class="btn2" id="tVol">🔊 Phím âm lượng</button>
+              </div>
+              <div class="card lc" style="margin-top:10px"></div>
+              <div class="card mm" style="margin-top:10px"></div>
+              <div class="card sp" style="margin-top:10px"></div>
+              <div class="card dl" style="margin-top:10px"></div>
+              <div class="stt"><span>Lượt chạm: <b id="nt">0</b></span><span>Số lần đổi: <b id="ns">0</b></span><span>Vòng: <b id="nl">0</b></span></div>
+            </div>
+          </div>
+          <div id="toast"></div>
+          <div class="tabs" id="tabs"></div>
+
+          <script>
+          const $=id=>document.getElementById(id);
+          const S={opacity:100,size:1,showPts:true,jitter:0,stopScreen:true,stopBat:false,volKey:false};
+          let sc=[{name:'Kịch bản 1',pts:[],loops:5,delay:400}],cur=0,tab='home',running=false,addMode=false,taps=0,swaps=0,eqi=0,sel=-1;
+          const items=[['⚔️','Kiếm'],['🛡️','Giáp'],['👢','Giày'],['📖','Sách'],['🔮','Cầu'],['🪖','Mũ']];
+          const cs=()=>sc[cur];
+          function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display='none',2200)}
+          const sw=(k)=>`<button class="sw ${S[k]?'on':''}" data-k="${k}"></button>`;
+
+          /* ---------- tabs ---------- */
+          const TABS=[['home','🏠','Trang chính'],['scen','📋','Kịch bản'],['set','⚙️','Cài đặt'],['test','🎯','Thử']];
+          function go(t){if(running)stop();tab=t;['home','scen','set','test'].forEach(x=>$('v-'+x).hidden=x!==t);
+           $('tabs').innerHTML=TABS.map(a=>`<button class="${a[0]==t?'on':''}" data-t="${a[0]}"><b>${a[1]}</b>${a[2]}</button>`).join('');
+           if(t=='home')rHome();if(t=='scen')rScen();if(t=='set')rSet();if(t=='test'){drawPts();refreshLC()}applyPanel()}
+          $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
+
+          /* ---------- home ---------- */
+          function rHome(){const s=cs();$('v-home').innerHTML=`<h1>Auto Click</h1><p class="sub">Chạm thay bạn, lặp đi lặp lại.</p>${typeof AN!=="undefined"&&AN&&!AN.serviceOn()?'<div class="card"><b>⚠️ Chưa bật quyền Trợ năng</b><div class="mut" style="margin:6px 0 10px">App cần quyền này để tự chạm lên màn hình. Bấm nút dưới, chọn Auto Click rồi bật. Nếu nút bật bị mờ: Cài đặt → Ứng dụng → Auto Click → dấu ⋮ → Cho phép cài đặt bị hạn chế, rồi thử lại.</div><button class="btn" id="hAcc">Mở cài đặt Trợ năng</button></div>':''}
+          <div class="card"><div class="mut">Kịch bản đang chọn</div><div style="font-size:18px;font-weight:700;margin:2px 0">${s.name}</div>
+          <div class="mut">${s.pts.length} điểm · độ trễ ${s.delay} ms · ${s.loops?s.loops+' lần':'vô hạn'}</div><div class="lc" style="margin-top:12px"></div><div class="sp" style="margin-top:14px"></div><div class="dl" style="margin-top:14px"></div></div>
+          <div class="card mm"></div><button class="btn" id="hStart">▶ Chạy Menu 1</button>
+          <div class="row" style="margin-top:10px"><button class="btn2" style="flex:1" id="hAdd">＋ Thêm điểm</button><button class="btn2" style="flex:1" id="hSc">📋 Sửa kịch bản</button></div>`;
+           $('hStart').onclick=()=>{const m=menus[0];if(!m){toast('Chưa có menu nổi nào, hãy thêm menu');return}if(m.hidden){toast('Menu 1 chưa kích hoạt. Bấm Kích hoạt ở mục Menu nổi');return}if(!msc(m).pts.length){toast('Kịch bản của Menu 1 chưa có điểm nào');return}if(AN){AN.runMenu(0);return}go('test');setTimeout(()=>start(m),300)};
+           $('hAdd').onclick=()=>{if(!menus[0]){toast('Chưa có menu nổi nào, hãy thêm menu');return}if(menus[0].hidden){toast('Menu 1 chưa kích hoạt. Bấm Kích hoạt ở mục Menu nổi');return}if(AN){AN.addPoint(0);return}go('test');setAdd(menus[0],true)};
+           if($('hAcc'))$('hAcc').onclick=()=>AN.openAccessibility();
+           $('hSc').onclick=()=>go('scen');refreshLC()}
+
+          /* ---------- scenarios ---------- */
+          function rScen(){const s=cs();$('v-scen').innerHTML=`<h1>Kịch bản</h1><p class="sub">Mỗi kịch bản là một chuỗi điểm chạm.</p>
+          ${sc.map((x,i)=>`<div class="sc ${i==cur?'on':''}" data-i="${i}"><div style="flex:1"><b>${x.name}</b><div class="mut">${x.pts.length} điểm</div></div>${sc.length>1?`<button class="btn2 dn" data-del="${i}">Xóa</button>`:''}</div>`).join('')}
+          <button class="btn2" id="sNew" style="width:100%;margin-bottom:6px">＋ Kịch bản mới</button>
+          <h2>Chi tiết kịch bản đang chọn</h2><div class="card">
+          <label class="mut">Tên</label><input type="text" id="sName" value="${s.name}">
+          <div class="row" style="margin-top:10px"><div style="flex:1"><label class="mut">Độ trễ mặc định (ms)</label><input type="number" id="sDel" value="${s.delay}" min="25" step="25"></div>
+          <div style="flex:1"><label class="mut">Số vòng (0 = ∞)</label><input type="number" id="sLoop" value="${s.loops}" min="0"></div></div>
+          <h2>Các điểm chạm</h2>
+          ${s.pts.length?`<div class="pr mut"><span>#</span><span>X %</span><span>Y %</span><span>Trễ ms</span><span></span></div>`:'<div class="mut">Chưa có điểm. Vào tab Thử để thêm.</div>'}
+          ${s.pts.map((p,i)=>`<div class="pr"><span class="dot">${i+1}</span><input type="number" data-f="x" data-i="${i}" value="${Math.round(p.x*100)}"><input type="number" data-f="y" data-i="${i}" value="${Math.round(p.y*100)}"><input type="number" data-f="d" data-i="${i}" value="${p.d}" step="25"><button class="btn2 dn" data-pd="${i}" style="padding:4px">✕</button></div>`).join('')}
+          </div>`;
+           const v=$('v-scen');
+           v.onclick=e=>{const c=e.target.closest('[data-i].sc'),d=e.target.closest('[data-del]'),pd=e.target.closest('[data-pd]');
+            if(d){const di=+d.dataset.del;sc.splice(di,1);cur=0;menus.forEach(m=>{if(m.sc==di)m.sc=0;else if(m.sc>di)m.sc--});rScen();return}
+            if(pd){s.pts.splice(+pd.dataset.pd,1);rScen();return}
+            if(e.target.id=='sNew'){sc.push({name:'Kịch bản '+(sc.length+1),pts:[],loops:5,delay:400});cur=sc.length-1;rScen();return}
+            if(c){cur=+c.dataset.i;rScen()}};
+           v.onchange=e=>{const t=e.target;if(t.id=='sName')s.name=t.value||'Không tên';else if(t.id=='sDel')s.delay=Math.max(25,+t.value||400);else if(t.id=='sLoop')s.loops=Math.max(0,+t.value||0);
+            else if(t.dataset.f){const p=s.pts[+t.dataset.i],f=t.dataset.f;p[f]=f=='d'?Math.max(25,+t.value||400):Math.min(1,Math.max(0,(+t.value||0)/100))}}}
+
+          /* ---------- settings ---------- */
+          function rSet(){$('v-set').innerHTML=`<h1>Cài đặt</h1><p class="sub">Tất cả đều miễn phí, không khóa Premium.</p>
+          <h2>Bảng điều khiển nổi</h2><div class="card">
+          <label class="mut">Cỡ</label><div class="seg" id="szs">${[['0.8','Nhỏ'],['1','Vừa'],['1.25','Lớn']].map(a=>`<button data-z="${a[0]}" class="${+a[0]==S.size?'on':''}">${a[1]}</button>`).join('')}</div>
+          <label class="mut" style="margin-top:12px">Độ mờ: <b id="opv">${S.opacity}%</b></label><input type="range" id="op" min="30" max="100" value="${S.opacity}">
+          <div class="row" style="margin-top:12px"><span>Hiện các điểm</span>${sw('showPts')}</div></div>
+          <h2>Độ chính xác</h2><div class="card"><label class="mut">Lệch thời gian ngẫu nhiên: <b id="jv">±${S.jitter}%</b></label><input type="range" id="jt" min="0" max="50" step="5" value="${S.jitter}"><div class="mut" style="margin-top:4px">Giúp nhịp chạm tự nhiên hơn, không đều tăm tắp.</div></div>
+          <h2>Bắt đầu và dừng</h2><div class="card">
+          <div class="row"><span>Bật/dừng bằng phím Giảm âm lượng</span>${sw('volKey')}</div><hr style="border:0;border-top:1px solid var(--bd);margin:12px 0">
+          <div class="row"><span>Dừng khi màn hình tắt</span>${sw('stopScreen')}</div><hr style="border:0;border-top:1px solid var(--bd);margin:12px 0">
+          <div class="row"><span>Dừng khi pin dưới 20%</span>${sw('stopBat')}</div></div>`;
+           const v=$('v-set');
+           v.onclick=e=>{const b=e.target.closest('.sw');if(b){S[b.dataset.k]=!S[b.dataset.k];b.classList.toggle('on');return}
+            const z=e.target.closest('[data-z]');if(z){S.size=+z.dataset.z;rSet()}};
+           $('op').oninput=e=>{S.opacity=+e.target.value;$('opv').textContent=S.opacity+'%'};
+           $('jt').oninput=e=>{S.jitter=+e.target.value;$('jv').textContent='±'+S.jitter+'%'}}
+
+          /* ---------- test screen ---------- */
+          const stage=$('stage'),shop=$('shop'),eq=$('eq');
+          const COLS=['#5be0b0','#ffb454','#6eb5ff','#ff7a9c','#c38bff'];
+          const menus=[{sc:0}];
+          let runner=null,addM=null;
+          const msc=m=>sc[Math.min(m.sc,sc.length-1)];
+          items.forEach((it,i)=>{const b=document.createElement('button');b.className='it';b.innerHTML='<b>'+it[0]+'</b>'+it[1];b.onclick=()=>{sel=i;[...shop.children].forEach((c,j)=>c.classList.toggle('sel',j==i))};shop.appendChild(b)});
+          for(let i=0;i<6;i++){const d=document.createElement('div');d.className='it';d.innerHTML='<b>·</b>Trống';eq.appendChild(d)}
+          $('swap').onclick=()=>{if(sel<0)return;eq.children[eqi%6].innerHTML='<b>'+items[sel][0]+'</b>'+items[sel][1];eqi++;swaps++;$('ns').textContent=swaps};
+          function hint(t){$('hint').textContent=t}
+          function setAdd(m,on){if(on&&runner)return;closeEd();menus.forEach(x=>{x.add=false;x.del=false});m.add=on;addM=on?m:null;hint(on?'Menu '+(menus.indexOf(m)+1)+': chạm màn hình để thêm điểm':'');applyPanel()}
+          function setDel(m,on){if(on&&runner)return;closeEd();menus.forEach(x=>{x.add=false;x.del=false});addM=null;m.del=on;hint(on?'Menu '+(menus.indexOf(m)+1)+': chạm vào điểm để xóa':'');applyPanel()}
+          function applyPanel(){if(!stage.clientHeight)return;stage.querySelectorAll('.fp,.fo').forEach(e=>e.remove());
+           menus.forEach((m,k)=>{const col=COLS[k];
+            if(m.hidden)return;
+            if(m.x==null){m.x=10;m.y=Math.max(60,stage.clientHeight-62-k*58)}
+            m.y=Math.max(36,m.y);
+            const f=document.createElement('div');f.className='fp'+(m.vert?' v':'');f.style.cssText=`left:${m.x}px;top:${m.y}px;opacity:${S.opacity/100};transform:scale(${S.size});border-color:${col}`;
+            f.innerHTML=`<button class="rot" title="Xoay menu">⟳</button><span class="hd">${m.locked?'🔒':'⠿'}</span><button class="p" style="background:${col}">${runner==m?'■':'▶'}</button><span style="display:${m.col?'none':'contents'}"><button class="ad ${m.add?'act':''}">＋</button><button class="bdel ${m.del?'act':''}">🗑</button><button class="ey">👁</button><button class="xx">✕</button></span><button class="cl">${m.col?(m.vert?'⌄':'›'):(m.vert?'⌃':'‹')}</button>`;
+            f.querySelector('.p').onclick=()=>runner==m?stop():start(m);
+            f.querySelector('.ad').onclick=()=>setAdd(m,!m.add);
+            f.querySelector('.bdel').onclick=()=>setDel(m,!m.del);
+            f.querySelector('.ey').onclick=()=>{S.showPts=!S.showPts;drawPts()};
+            f.querySelector('.xx').onclick=()=>{if(runner==m)stop(true);if(addM==m)addM=null;m.add=false;m.del=false;closeEd();m.hidden=true;hint('Đã xóa Menu '+(k+1)+' khỏi màn hình. Vào mục Menu nổi để kích hoạt lại');refreshLC();applyPanel()};
+            f.querySelector('.cl').onclick=()=>{m.col=!m.col;applyPanel()};
+            f.querySelector('.rot').onclick=()=>{m.vert=!m.vert;if(m.vert){m.x=Math.min(m.x,stage.clientWidth-64);m.y=Math.min(m.y,Math.max(36,stage.clientHeight-350))}applyPanel()};
+            wireHd(f,m);stage.appendChild(f)});
+           drawPts()}
+          function wireHd(f,m){const h=f.querySelector('.hd');h.onpointerdown=e=>{const r=stage.getBoundingClientRect(),sx=e.clientX,sy=e.clientY,ox=m.x,oy=m.y,t0=Date.now();let moved=false,done=false;
+           h.setPointerCapture(e.pointerId);clearInterval(h.iv);
+           h.iv=setInterval(()=>{const el=Date.now()-t0;
+            if(el>=5000){clearInterval(h.iv);done=true;m.locked=!m.locked;h.textContent=m.locked?'🔒':'⠿';hint(m.locked?'Đã khóa vị trí menu':'Đã mở khóa vị trí menu');toast(m.locked?'Đã khóa vị trí. Giữ 5 giây lần nữa để mở khóa':'Đã mở khóa vị trí')}
+            else if(el>800)hint((m.locked?'Giữ để mở khóa… ':'Giữ để khóa vị trí… ')+(5-Math.floor(el/1000))+'s')},150);
+           h.onpointermove=ev=>{if(Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy)>10&&!done){moved=true;clearInterval(h.iv);hint('')}
+            if(moved&&!m.locked&&!done){m.x=Math.max(0,Math.min(r.width-60,ox+ev.clientX-sx));m.y=Math.max(0,Math.min(r.height-50,oy+ev.clientY-sy));f.style.left=m.x+'px';f.style.top=m.y+'px'}};
+           h.onpointerup=h.onpointercancel=()=>{clearInterval(h.iv);h.onpointermove=null;if(!done&&!runner)hint('')}}}
+          function drawPts(){stage.querySelectorAll('.pt').forEach(e=>e.remove());
+           menus.forEach((m,k)=>{m.mk=[];if(!S.showPts||m.hidden)return;
+            msc(m).pts.forEach((p,i)=>{const e=document.createElement('div');e.className='pt';e.textContent=m.del?'✕':i+1;e.style.cssText=`left:${p.x*100}%;top:${p.y*100}%;background:${m.del?'#d64545':COLS[k]};color:${m.del?'#fff':'#06251a'}`;
+             e.onpointerdown=ev=>{if(runner)return;ev.stopPropagation();e.setPointerCapture(ev.pointerId);const sx=ev.clientX,sy=ev.clientY;let mv=false;
+              e.onpointermove=q=>{if(Math.abs(q.clientX-sx)+Math.abs(q.clientY-sy)>8)mv=true;if(!mv||m.del)return;const r=stage.getBoundingClientRect();p.x=Math.min(1,Math.max(0,(q.clientX-r.left)/r.width));p.y=Math.min(1,Math.max(0,(q.clientY-r.top)/r.height));e.style.left=p.x*100+'%';e.style.top=p.y*100+'%'};
+              e.onpointerup=()=>{e.onpointermove=null;if(mv&&!m.del)return;
+               if(m.del){const a=msc(m).pts.indexOf(p);if(a>=0)msc(m).pts.splice(a,1);hint('Đã xóa điểm '+(i+1));drawPts();refreshLC();return}
+               openEd(m,p,i)}};
+             stage.appendChild(e);m.mk.push(e)})})}
+          function closeEd(){const o=$('ed');o&&o.remove()}
+          function openEd(m,p,i){closeEd();const k=menus.indexOf(m),q=msc(m),d=document.createElement('div');d.id='ed';
+           d.innerHTML=`<div class="row"><b><span class="mdot" style="background:${COLS[k]}"></span>Điểm ${i+1} · Menu ${k+1}</b><button class="btn2" data-e="x">✕</button></div>
+          <label>Độ trễ sau điểm này (ms)</label><div class="st2"><button data-e="-">−</button><input type="number" data-f="d" value="${p.d}"><button data-e="+">+</button></div>
+          <label>Thời gian giữ chạm (ms)</label><input type="number" data-f="h" value="${p.h||10}">
+          <div class="two"><div><label>X %</label><input type="number" data-f="x" value="${Math.round(p.x*100)}"></div><div><label>Y %</label><input type="number" data-f="y" value="${Math.round(p.y*100)}"></div></div>
+          <div class="row" style="margin-top:10px;gap:8px"><button class="btn2 dn" style="flex:1" data-e="del">🗑 Xóa điểm</button><button class="btn" style="flex:1;width:auto" data-e="x">Xong</button></div>`;
+           d.oninput=e=>{const f=e.target.dataset.f;if(!f)return;const v=+e.target.value||0;if(f=='d')p.d=Math.max(25,v);else if(f=='h')p.h=Math.max(1,v);else{p[f]=Math.min(100,Math.max(0,v))/100;drawPts()}};
+           d.onclick=e=>{const a=e.target.closest('[data-e]');if(!a)return;const t=a.dataset.e;
+            if(t=='x'){closeEd();refreshLC();return}
+            if(t=='-'||t=='+'){p.d=Math.max(25,p.d+(t=='+'?25:-25));d.querySelector('[data-f=d]').value=p.d;return}
+            if(t=='del'){const a2=q.pts.indexOf(p);if(a2>=0)q.pts.splice(a2,1);closeEd();drawPts();refreshLC()}};
+           stage.appendChild(d)}
+          stage.addEventListener('click',ev=>{if(!addM||runner||ev.target.closest('.fp,.fo,.pt,#ed'))return;ev.preventDefault();ev.stopPropagation();
+           const r=stage.getBoundingClientRect(),q=msc(addM);q.pts.push({x:(ev.clientX-r.left)/r.width,y:(ev.clientY-r.top)/r.height,d:q.delay});drawPts()},true);
+          /* run */
+          const wait=ms=>new Promise(r=>setTimeout(r,ms));
+          async function tap(m,p,i){const r=stage.getBoundingClientRect(),x=r.left+p.x*r.width,y=r.top+p.y*r.height;
+           const mk=m.mk&&m.mk[i];mk&&mk.classList.add('on');
+           const rp=document.createElement('div');rp.className='rip';rp.style.cssText=`left:${p.x*100}%;top:${p.y*100}%;border-color:${COLS[menus.indexOf(m)]}`;stage.appendChild(rp);setTimeout(()=>rp.remove(),500);
+           const el=document.elementFromPoint(x,y);const b=el&&el.closest('#shop button,#swap');if(b)b.click();
+           taps++;$('nt').textContent=taps;setTimeout(()=>mk&&mk.classList.remove('on'),Math.max(100,p.h||10))}
+          async function start(m){m=m||menus[0];if(!m){toast('Chưa có menu nổi nào, hãy thêm menu');return}closeEd();if(m.hidden){toast('Menu này chưa kích hoạt. Bấm Kích hoạt ở mục Menu nổi');return}if(runner==m)return;const s=msc(m);if(!s.pts.length){toast('Kịch bản của menu này chưa có điểm nào');return}
+           if(runner)stop(true);menus.forEach(x=>x.add=false);addM=null;m.closed=false;
+           runner=m;running=true;stage.classList.add('run');applyPanel();hint('Menu '+(menus.indexOf(m)+1)+' đang chạy…');
+           let n=0;$('nl').textContent=0;
+           while(runner==m&&n<(s.loops||Infinity)){for(let i=0;i<s.pts.length&&runner==m;i++){const p=s.pts[i];if(!p)break;await tap(m,p,i);const j=1+(Math.random()*2-1)*S.jitter/100;await wait(Math.max(10,p.d/(s.speed||1)*j))}
+            n++;$('nl').textContent=n}
+           if(runner==m){hint('Xong '+n+' vòng');stop(true)}}
+          function stop(done){runner=null;running=false;stage.classList.remove('run');applyPanel();if(!done)hint('Đã dừng')}
+          $('tScreen').onclick=()=>{if(!runner){toast('Đang không chạy');return}if(S.stopScreen){stop();hint('Tự dừng: màn hình tắt');toast('Đã tự dừng vì màn hình tắt')}else toast('Chưa bật "Dừng khi màn hình tắt" nên vẫn chạy')};
+          $('tBat').onclick=()=>{if(!runner){toast('Đang không chạy');return}if(S.stopBat){stop();hint('Tự dừng: pin yếu');toast('Đã tự dừng vì pin dưới 20%')}else toast('Chưa bật "Dừng khi pin yếu" nên vẫn chạy')};
+          $('tVol').onclick=()=>{if(!S.volKey){toast('Chưa bật phím Giảm âm lượng trong Cài đặt');return}runner?stop():start(menus[0])};
+          /* menu manager */
+          function mmInner(){return `<div class="row"><b>Menu nổi (${menus.length})</b><span class="mut">${runner?'Menu '+(menus.indexOf(runner)+1)+' đang chạy':''}</span></div>
+          <div class="mut" style="margin:4px 0 2px">Mỗi menu điều khiển một kịch bản riêng, có màu riêng. Nút ✕ trên màn hình xóa menu và các điểm của nó khỏi màn hình. Menu vẫn được lưu ở đây, bấm Kích hoạt để đưa lại lên màn hình. Mỗi lần chỉ một menu chạy. Số lần chạy, tốc độ, độ trễ bên dưới áp dụng cho kịch bản đang chọn: <b>${cs().name}</b></div>
+          ${menus.map((m,k)=>`<div style="margin-top:10px"><span class="mdot" style="background:${COLS[k]}"></span><b>Menu ${k+1}</b> <button class="eyeb ${m.hidden?'pri':''}" data-mh="${k}">${m.hidden?'▶ Kích hoạt':'■ Tắt'}</button><span class="mut">${m.hidden?'chưa kích hoạt · ':'đang trên màn hình · '}chạy kịch bản:</span><div class="chips scr">${sc.map((x,j)=>`<button data-m="${k}" data-j="${j}" class="${Math.min(m.sc,sc.length-1)==j?'on':''}">${x.name}</button>`).join('')}</div></div>`).join('')}
+          ${menus.length?'':'<div class="mut" style="margin-top:10px">Chưa có menu nổi nào. Bấm “＋ Thêm menu”.</div>'}<div class="chips" style="margin-top:12px">${menus.some(x=>x.hidden)?'<button data-ma="show">▶ Kích hoạt tất cả</button>':''}${menus.length<5?'<button data-ma="add">＋ Thêm menu</button>':''}${menus.length>0?'<button data-ma="del">Xóa menu cuối</button>':''}</div>`}
+          function afterMenu(){if(runner)stop(true);tab=='home'?rHome():refreshLC();if(tab=='test')applyPanel()}
+          document.addEventListener('click',e=>{const b=e.target.closest('.mm [data-m]');if(b){menus[+b.dataset.m].sc=+b.dataset.j;cur=+b.dataset.j;afterMenu();return}
+           const hb=e.target.closest('.mm [data-mh]');if(hb){const m=menus[+hb.dataset.mh];m.hidden=!m.hidden;if(m.hidden){if(runner==m)stop(true);if(addM==m){addM=null;m.add=false}m.del=false;closeEd()}refreshLC();if(tab=='test')applyPanel();return}
+           const a=e.target.closest('.mm [data-ma]');if(!a)return;
+           if(a.dataset.ma=='show'){menus.forEach(x=>x.hidden=false);refreshLC();if(tab=='test')applyPanel();return}
+           if(a.dataset.ma=='add'&&menus.length<5)menus.push({sc:cur});else if(a.dataset.ma=='del'&&menus.length>0){const x=menus.pop();if(addM==x)addM=null}
+           afterMenu()});
+          function lcInner(){const l=cs().loops;return `<div class="row"><b>Số lần chạy</b><div class="st2"><button data-l="-1">−</button><input type="number" min="0" max="9999" value="${l||''}" placeholder="∞"><button data-l="1">+</button></div></div><div class="chips">${[1,5,10,50,0].map(n=>`<button data-l="=${n}" class="${l==n?'on':''}">${n||'∞'}</button>`).join('')}</div><div class="mut" style="margin-top:6px">Để trống hoặc ∞ = chạy mãi đến khi bấm dừng.</div>`}
+          function dlInner(){const d=cs().delay;return `<div class="row"><b>Độ trễ</b><div class="st2"><button data-d="-25">−</button><input type="number" min="25" max="60000" step="25" value="${d}"><span class="mut">ms</span><button data-d="25">+</button></div></div><div class="chips">${[25,100,250,400,800,1000].map(n=>`<button data-d="=${n}" class="${d==n?'on':''}">${n}</button>`).join('')}</div><div class="mut" style="margin-top:6px">Thời gian chờ giữa 2 lần chạm, áp dụng cho mọi điểm. Muốn mỗi điểm một độ trễ riêng thì sửa trong tab Kịch bản.</div>`}
+          function setDelay(v){const s=cs();s.delay=Math.max(25,Math.min(60000,Math.round(v)||400));s.pts.forEach(p=>p.d=s.delay);afterLoops()}
+          document.addEventListener('click',e=>{const b=e.target.closest('.dl [data-d]');if(!b)return;const v=b.dataset.d;setDelay(v[0]=='='?+v.slice(1):cs().delay+(+v))});
+          document.addEventListener('change',e=>{if(e.target.matches('.dl input'))setDelay(+e.target.value)});
+          function spLabel(){const s=cs(),v=s.speed||1,avg=s.pts.length?s.pts.reduce((a,p)=>a+p.d,0)/s.pts.length:s.delay;return v+'x · ~'+Math.max(10,Math.round(avg/v))+' ms/chạm'}
+          function spInner(){const v=cs().speed||1;return `<div class="row"><b>Tốc độ</b><span class="mut spv">${spLabel()}</span></div><input type="range" min="25" max="500" step="25" value="${v*100}" style="margin-top:8px"><div class="chips">${[0.5,1,2,3,5].map(n=>`<button data-sp="${n}" class="${v==n?'on':''}">${n}x</button>`).join('')}</div><div class="mut" style="margin-top:6px">Nhân lên tốc độ chung cho cả kịch bản. 1x = đúng độ trễ đã đặt.</div>`}
+          function refreshLC(){document.querySelectorAll('.mm').forEach(e=>e.innerHTML=mmInner());document.querySelectorAll('.lc').forEach(e=>e.innerHTML=lcInner());document.querySelectorAll('.sp').forEach(e=>e.innerHTML=spInner());document.querySelectorAll('.dl').forEach(e=>e.innerHTML=dlInner())}
+          document.addEventListener('input',e=>{if(!e.target.matches('.sp input'))return;cs().speed=+e.target.value/100;e.target.closest('.sp').querySelector('.spv').textContent=spLabel()});
+          document.addEventListener('change',e=>{if(e.target.matches('.sp input'))afterLoops()});
+          document.addEventListener('click',e=>{const b=e.target.closest('.sp [data-sp]');if(!b)return;cs().speed=+b.dataset.sp;afterLoops()});
+          function afterLoops(){tab=='home'?rHome():refreshLC()}
+          document.addEventListener('click',e=>{const b=e.target.closest('.lc [data-l]');if(!b)return;const v=b.dataset.l,s=cs();s.loops=v[0]=='='?+v.slice(1):Math.max(0,Math.min(9999,s.loops+(+v)));afterLoops()});
+          document.addEventListener('change',e=>{if(!e.target.matches('.lc input'))return;cs().loops=Math.max(0,Math.min(9999,Math.floor(+e.target.value)||0));afterLoops()});
+          /* ---- cầu nối với app Android ---- */
+          const AN=window.Android||null;
+          function stateJson(){return JSON.stringify({sc:sc,cur:cur,menus:menus.map(m=>({sc:m.sc,hidden:!!m.hidden})),S:S})}
+          function applyState(js){try{const o=JSON.parse(js);if(!o.sc||!o.sc.length)return;sc=o.sc;cur=Math.min(o.cur||0,sc.length-1);
+           menus.length=0;(o.menus||[]).forEach(m=>menus.push({sc:m.sc||0,hidden:!!m.hidden}));if(!menus.length)menus.push({sc:0});Object.assign(S,o.S||{})}catch(e){}}
+          if(AN){
+           document.documentElement.dataset.theme=AN.isDark()?'dark':'light';
+           const j0=AN.load();if(j0)applyState(j0);
+           let last=stateJson();
+           setInterval(()=>{const j=stateJson();if(j!==last){last=j;AN.save(j)}},350);
+           window.onAppResume=()=>{const j=AN.load();if(!j)return;applyState(j);last=stateJson();go(tab)};
+           AN.save(last);
+          }
+          go('home');
+          </script>
+          </body>
+          </html>
+          ACEOF
+          mkdir -p autoclick/app/src/main/java/com/tuchay/autoclick
+          cat > autoclick/app/src/main/java/com/tuchay/autoclick/Store.java <<'ACEOF'
+          package com.tuchay.autoclick;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+          import java.util.ArrayList;
+
+          class Pt {
+              float x, y;
+              int d, h = 10;
+              Pt(float x, float y, int d) { this.x = x; this.y = y; this.d = d; }
+          }
+
+          class Sc {
+              String name = "Kịch bản 1";
+              int loops = 5, delay = 400;
+              float speed = 1f;
+              ArrayList<Pt> pts = new ArrayList<>();
+          }
+
+          class Store {
+              static ArrayList<Sc> list = new ArrayList<>();
+              static ArrayList<Integer> menus = new ArrayList<>();
+              static ArrayList<Boolean> hid = new ArrayList<>();
+              static int cur = 0, opacity = 100, jitter = 0;
+              static float size = 1f;
+              static boolean showPts = true, stopScreen = true, stopBat = false, volKey = false;
+              static SharedPreferences sp;
+
+              static Sc sc(int i) {
+                  fix();
+                  return list.get(Math.max(0, Math.min(i, list.size() - 1)));
+              }
+
+              static Sc cs() { return sc(cur); }
+
+              static void fix() {
+                  if (list.isEmpty()) list.add(new Sc());
+                  if (menus.isEmpty()) menus.add(0);
+                  while (hid.size() < menus.size()) hid.add(false);
+                  while (hid.size() > menus.size()) hid.remove(hid.size() - 1);
+                  if (cur >= list.size() || cur < 0) cur = 0;
+              }
+
+              static void init(Context c) {
+                  if (sp != null) return;
+                  sp = c.getApplicationContext().getSharedPreferences("ac2", 0);
+                  String s = sp.getString("state", null);
+                  if (s != null) fromJson(s);
+                  fix();
+              }
+
+              static boolean fromJson(String js) {
+                  try {
+                      JSONObject o = new JSONObject(js);
+                      ArrayList<Sc> nl = new ArrayList<>();
+                      JSONArray a = o.getJSONArray("sc");
+                      for (int i = 0; i < a.length(); i++) {
+                          JSONObject so = a.getJSONObject(i);
+                          Sc sc = new Sc();
+                          sc.name = so.optString("name", "Kịch bản");
+                          sc.loops = so.optInt("loops", 5);
+                          sc.delay = so.optInt("delay", 400);
+                          sc.speed = (float) so.optDouble("speed", 1.0);
+                          JSONArray pa = so.optJSONArray("pts");
+                          if (pa != null) {
+                              for (int j = 0; j < pa.length(); j++) {
+                                  JSONObject po = pa.getJSONObject(j);
+                                  Pt p = new Pt((float) po.getDouble("x"), (float) po.getDouble("y"), po.optInt("d", sc.delay));
+                                  p.h = po.optInt("h", 10);
+                                  sc.pts.add(p);
+                              }
+                          }
+                          nl.add(sc);
+                      }
+                      ArrayList<Integer> nm = new ArrayList<>();
+                      ArrayList<Boolean> nh = new ArrayList<>();
+                      JSONArray ma = o.optJSONArray("menus");
+                      if (ma != null) {
+                          for (int i = 0; i < ma.length(); i++) {
+                              JSONObject mo = ma.getJSONObject(i);
+                              nm.add(mo.optInt("sc", 0));
+                              nh.add(mo.optBoolean("hidden", false));
+                          }
+                      }
+                      int ncur = o.optInt("cur", 0);
+                      JSONObject st = o.optJSONObject("S");
+                      if (st != null) {
+                          opacity = st.optInt("opacity", 100);
+                          size = (float) st.optDouble("size", 1.0);
+                          showPts = st.optBoolean("showPts", true);
+                          jitter = st.optInt("jitter", 0);
+                          stopScreen = st.optBoolean("stopScreen", true);
+                          stopBat = st.optBoolean("stopBat", false);
+                          volKey = st.optBoolean("volKey", false);
+                      }
+                      list = nl;
+                      menus = nm;
+                      hid = nh;
+                      cur = ncur;
+                      fix();
+                      return true;
+                  } catch (Exception e) {
+                      return false;
+                  }
+              }
+
+              static double r2(double v) { return Math.round(v * 100.0) / 100.0; }
+              static double r5(double v) { return Math.round(v * 100000.0) / 100000.0; }
+
+              static String toJson() {
+                  try {
+                      fix();
+                      JSONObject o = new JSONObject();
+                      JSONArray a = new JSONArray();
+                      for (Sc sc : list) {
+                          JSONObject so = new JSONObject();
+                          so.put("name", sc.name);
+                          so.put("loops", sc.loops);
+                          so.put("delay", sc.delay);
+                          so.put("speed", r2(sc.speed));
+                          JSONArray pa = new JSONArray();
+                          for (Pt p : sc.pts) {
+                              JSONObject po = new JSONObject();
+                              po.put("x", r5(p.x));
+                              po.put("y", r5(p.y));
+                              po.put("d", p.d);
+                              po.put("h", p.h);
+                              pa.put(po);
+                          }
+                          so.put("pts", pa);
+                          a.put(so);
+                      }
+                      o.put("sc", a);
+                      o.put("cur", cur);
+                      JSONArray ma = new JSONArray();
+                      for (int k = 0; k < menus.size(); k++) {
+                          JSONObject mo = new JSONObject();
+                          mo.put("sc", (int) menus.get(k));
+                          mo.put("hidden", (boolean) hid.get(k));
+                          ma.put(mo);
+                      }
+                      o.put("menus", ma);
+                      JSONObject st = new JSONObject();
+                      st.put("opacity", opacity);
+                      st.put("size", r2(size));
+                      st.put("showPts", showPts);
+                      st.put("jitter", jitter);
+                      st.put("stopScreen", stopScreen);
+                      st.put("stopBat", stopBat);
+                      st.put("volKey", volKey);
+                      o.put("S", st);
+                      return o.toString();
+                  } catch (Exception e) {
+                      return "";
+                  }
+              }
+
+              static void save() {
+                  if (sp == null) return;
+                  String j = toJson();
+                  if (!j.isEmpty()) sp.edit().putString("state", j).apply();
+              }
+          }
+          ACEOF
+          mkdir -p autoclick/app/src/main/java/com/tuchay/autoclick
+          cat > autoclick/app/src/main/java/com/tuchay/autoclick/ClickService.java <<'ACEOF'
+          package com.tuchay.autoclick;
+
+          import android.accessibilityservice.AccessibilityService;
+          import android.accessibilityservice.GestureDescription;
+          import android.content.BroadcastReceiver;
+          import android.content.Context;
+          import android.content.Intent;
+          import android.content.IntentFilter;
+          import android.content.res.Configuration;
+          import android.graphics.Path;
+          import android.graphics.PixelFormat;
+          import android.graphics.Typeface;
+          import android.graphics.drawable.GradientDrawable;
+          import android.os.BatteryManager;
+          import android.os.Build;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.text.Editable;
+          import android.text.InputType;
+          import android.text.TextWatcher;
+          import android.util.DisplayMetrics;
+          import android.view.Gravity;
+          import android.view.KeyEvent;
+          import android.view.MotionEvent;
+          import android.view.View;
+          import android.view.WindowManager;
+          import android.view.accessibility.AccessibilityEvent;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import android.widget.Toast;
+          import java.util.ArrayList;
+          import java.util.Random;
+
+          public class ClickService extends AccessibilityService {
+              static ClickService inst;
+              static final int FB = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                      | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                      | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+                      | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL;
+              static final int NT = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE;
+              static final int[] COL = {0xFF5BE0B0, 0xFFFFB454, 0xFF6EB5FF, 0xFFFF7A9C, 0xFFC38BFF};
+
+              interface IntCb { void f(int v); }
+
+              WindowManager wm;
+              final Handler h = new Handler(Looper.getMainLooper());
+              final Random rnd = new Random();
+              final ArrayList<Menu> ms = new ArrayList<>();
+              final int[][] pos = {{-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}, {-1, -1}};
+              final boolean[] vertA = new boolean[5], collA = new boolean[5], lockA = new boolean[5];
+              Menu runner;
+              View edView;
+              WindowManager.LayoutParams edLp;
+              boolean edDirty;
+              String sig = "", setSig = "";
+
+              int dp(float v) { return (int) (v * getResources().getDisplayMetrics().density + 0.5f); }
+
+              @SuppressWarnings("deprecation")
+              DisplayMetrics real() {
+                  DisplayMetrics dm = new DisplayMetrics();
+                  wm.getDefaultDisplay().getRealMetrics(dm);
+                  return dm;
+              }
+
+              boolean isDark() {
+                  return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+              }
+
+              void toast(String t) { Toast.makeText(this, t, Toast.LENGTH_SHORT).show(); }
+
+              GradientDrawable circle(int c) {
+                  GradientDrawable g = new GradientDrawable();
+                  g.setShape(GradientDrawable.OVAL);
+                  g.setColor(c);
+                  return g;
+              }
+
+              WindowManager.LayoutParams lp(int w, int hh, int flags) {
+                  WindowManager.LayoutParams p = new WindowManager.LayoutParams(
+                          w, hh, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, flags, PixelFormat.TRANSLUCENT);
+                  p.gravity = Gravity.TOP | Gravity.START;
+                  if (Build.VERSION.SDK_INT >= 28) {
+                      p.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+                  }
+                  return p;
+              }
+
+              final BroadcastReceiver rc = new BroadcastReceiver() {
+                  @Override public void onReceive(Context c, Intent i) {
+                      String a = i.getAction();
+                      if (runner == null) return;
+                      if (Intent.ACTION_SCREEN_OFF.equals(a)) {
+                          if (Store.stopScreen) runner.stop("Đã dừng: màn hình tắt");
+                      } else if (Intent.ACTION_BATTERY_CHANGED.equals(a)) {
+                          int lv = i.getIntExtra(BatteryManager.EXTRA_LEVEL, 100);
+                          int sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                          int st = i.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                          boolean chg = st == BatteryManager.BATTERY_STATUS_CHARGING || st == BatteryManager.BATTERY_STATUS_FULL;
+                          if (Store.stopBat && !chg && sc > 0 && lv * 100 / sc < 20) runner.stop("Đã dừng: pin dưới 20%");
+                      }
+                  }
+              };
+
+              @Override protected void onServiceConnected() {
+                  super.onServiceConnected();
+                  inst = this;
+                  Store.init(this);
+                  wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+                  IntentFilter f = new IntentFilter();
+                  f.addAction(Intent.ACTION_SCREEN_OFF);
+                  f.addAction(Intent.ACTION_BATTERY_CHANGED);
+                  registerReceiver(rc, f);
+                  syncMenus();
+              }
+
+              @Override public boolean onUnbind(Intent i) {
+                  closeEd();
+                  for (Menu m : ms) m.destroy();
+                  ms.clear();
+                  runner = null;
+                  try { unregisterReceiver(rc); } catch (Exception e) { }
+                  inst = null;
+                  return super.onUnbind(i);
+              }
+
+              @Override public void onAccessibilityEvent(AccessibilityEvent e) { }
+              @Override public void onInterrupt() { }
+
+              @Override protected boolean onKeyEvent(KeyEvent e) {
+                  if (Store.volKey && e.getKeyCode() == KeyEvent.KEYCODE_VOLUME_DOWN) {
+                      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                          if (runner != null) runner.stop("Đã dừng");
+                          else if (!ms.isEmpty()) ms.get(0).start();
+                          else toast("Chưa có menu nào được kích hoạt");
+                      }
+                      return true;
+                  }
+                  return false;
+              }
+
+              /* ---------- đồng bộ với giao diện app ---------- */
+              String menuSig() {
+                  StringBuilder b = new StringBuilder();
+                  for (int k = 0; k < Store.menus.size(); k++) b.append(Store.menus.get(k)).append(':').append(Store.hid.get(k)).append(';');
+                  return b.toString();
+              }
+
+              void onState() {
+                  if (wm == null) return;
+                  String a = menuSig();
+                  if (!a.equals(sig)) { syncMenus(); return; }
+                  String b = Store.opacity + "|" + Store.size;
+                  if (!b.equals(setSig)) { setSig = b; applySettings(); } else redraw();
+              }
+
+              void syncMenus() {
+                  if (wm == null) return;
+                  closeEd();
+                  for (Menu m : ms) m.destroy();
+                  ms.clear();
+                  runner = null;
+                  for (int k = 0; k < Store.menus.size() && k < COL.length; k++) {
+                      if (Store.hid.get(k)) continue;
+                      Menu m = new Menu(k);
+                      ms.add(m);
+                      m.show();
+                  }
+                  sig = menuSig();
+                  setSig = Store.opacity + "|" + Store.size;
+                  redraw();
+              }
+
+              void menuAction(int k, boolean add) {
+                  for (Menu m : ms) {
+                      if (m.k == k) {
+                          if (add) m.setAdd(true); else m.start();
+                          return;
+                      }
+                  }
+                  toast("Menu " + (k + 1) + " chưa kích hoạt. Mở app và bấm Kích hoạt");
+              }
+
+              void redraw() {
+                  for (Menu m : ms) m.marks();
+                  for (Menu m : ms) m.top();
+              }
+
+              void applySettings() {
+                  for (Menu m : ms) if (m.shown) m.rebuild();
+                  for (Menu m : ms) m.marks();
+                  for (Menu m : ms) m.top();
+              }
+
+              void refreshPlays() {
+                  for (Menu m : ms) if (m.shown && m.bPlay != null) m.bPlay.setText(runner == m ? "■" : "▶");
+              }
+
+              void setTouch(boolean t) { for (Menu m : ms) m.touch(t); }
+
+              TextView mk(String t, int bg, int fg, float sz) {
+                  TextView v = new TextView(this);
+                  v.setText(t);
+                  v.setTextColor(fg);
+                  v.setTextSize(sz * Store.size);
+                  v.setGravity(Gravity.CENTER);
+                  v.setBackground(circle(bg));
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(40 * Store.size), dp(40 * Store.size));
+                  p.setMargins(dp(3), dp(3), dp(3), dp(3));
+                  v.setLayoutParams(p);
+                  return v;
+              }
+
+              /* ---------- bảng chỉnh điểm chạm ---------- */
+              static int pi(CharSequence s) {
+                  try { return Integer.parseInt(s.toString()); } catch (Exception x) { return 0; }
+              }
+
+              TextView tb(String t, int bg, int fg, int bd, float r, View.OnClickListener l) {
+                  TextView v = new TextView(this);
+                  v.setText(t);
+                  v.setTextColor(fg);
+                  v.setTextSize(16);
+                  v.setTypeface(null, Typeface.BOLD);
+                  v.setGravity(Gravity.CENTER);
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(bg);
+                  g.setCornerRadius(dp(r));
+                  if (bd != 0) g.setStroke(dp(1), bd);
+                  v.setBackground(g);
+                  v.setOnClickListener(l);
+                  return v;
+              }
+
+              EditText ed(String val, final IntCb cb, int fg, int bg, int bd) {
+                  EditText e = new EditText(this);
+                  e.setInputType(InputType.TYPE_CLASS_NUMBER);
+                  e.setText(val);
+                  e.setTextColor(fg);
+                  e.setTextSize(16);
+                  e.setGravity(Gravity.CENTER);
+                  e.setSingleLine(true);
+                  e.setPadding(dp(8), dp(8), dp(8), dp(8));
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(bg);
+                  g.setCornerRadius(dp(9));
+                  g.setStroke(dp(1), bd);
+                  e.setBackground(g);
+                  e.addTextChangedListener(new TextWatcher() {
+                      public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+                      public void onTextChanged(CharSequence s, int a, int b, int c) { }
+                      public void afterTextChanged(Editable s) { cb.f(pi(s)); }
+                  });
+                  return e;
+              }
+
+              LinearLayout stepRow(int val, final int step, final int min, final int max, final IntCb cb, int fg, int inBg, int bd) {
+                  LinearLayout r = new LinearLayout(this);
+                  r.setGravity(Gravity.CENTER_VERTICAL);
+                  final EditText e = ed(String.valueOf(val), n -> cb.f(Math.max(min, Math.min(max, n))), fg, inBg, bd);
+                  TextView mn = tb("−", inBg, fg, bd, 9, v -> e.setText(String.valueOf(Math.max(min, pi(e.getText()) - step))));
+                  TextView pls = tb("+", inBg, fg, bd, 9, v -> e.setText(String.valueOf(Math.min(max, pi(e.getText()) + step))));
+                  r.addView(mn, new LinearLayout.LayoutParams(dp(48), dp(44)));
+                  LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(0, dp(44), 1f);
+                  ep.setMargins(dp(8), 0, dp(8), 0);
+                  r.addView(e, ep);
+                  r.addView(pls, new LinearLayout.LayoutParams(dp(48), dp(44)));
+                  return r;
+              }
+
+              void addLabel(LinearLayout box, String t, int col) {
+                  TextView v = new TextView(this);
+                  v.setText(t);
+                  v.setTextColor(col);
+                  v.setTextSize(12);
+                  LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, -2);
+                  p.topMargin = dp(10);
+                  p.bottomMargin = dp(3);
+                  box.addView(v, p);
+              }
+
+              void closeEd() {
+                  if (edView != null) {
+                      try { wm.removeViewImmediate(edView); } catch (Exception e) { }
+                      edView = null;
+                  }
+                  if (edDirty) { edDirty = false; redraw(); }
+              }
+
+              void openEd(final Menu m, final Pt p, final int i) {
+                  closeEd();
+                  boolean dk = isDark();
+                  int bgC = dk ? 0xFF16251F : 0xFFFFFFFF;
+                  int tx = dk ? 0xFFE6F3EE : 0xFF11201C;
+                  int mut = dk ? 0xFF8AA59C : 0xFF5D716B;
+                  int ac = dk ? 0xFF5BE0B0 : 0xFF1FA57A;
+                  int acx = dk ? 0xFF06251A : 0xFFFFFFFF;
+                  int bd = dk ? 0xFF274037 : 0xFFD5E0DC;
+                  int inb = dk ? 0xFF0D1714 : 0xFFF3F6F5;
+                  int dn = dk ? 0xFFFF7A7A : 0xFFD64545;
+
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(14), dp(12), dp(14), dp(14));
+                  GradientDrawable g = new GradientDrawable();
+                  g.setColor(bgC);
+                  g.setCornerRadius(dp(14));
+                  g.setStroke(dp(2), ac);
+                  box.setBackground(g);
+
+                  LinearLayout tr = new LinearLayout(this);
+                  tr.setGravity(Gravity.CENTER_VERTICAL);
+                  TextView title = new TextView(this);
+                  title.setText("Điểm " + (i + 1) + " · Menu " + (m.k + 1));
+                  title.setTextColor(tx);
+                  title.setTextSize(16);
+                  title.setTypeface(null, Typeface.BOLD);
+                  tr.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+                  tr.addView(tb("✕", inb, tx, bd, 9, v -> closeEd()), new LinearLayout.LayoutParams(dp(40), dp(40)));
+                  box.addView(tr);
+
+                  addLabel(box, "Độ trễ sau điểm này (ms)", mut);
+                  box.addView(stepRow(p.d, 25, 25, 60000, n -> { p.d = n; Store.save(); }, tx, inb, bd));
+                  addLabel(box, "Thời gian giữ chạm (ms)", mut);
+                  box.addView(stepRow(p.h, 10, 1, 60000, n -> { p.h = n; Store.save(); }, tx, inb, bd));
+                  addLabel(box, "Vị trí X % (trái → phải)", mut);
+                  box.addView(stepRow(Math.round(p.x * 100), 1, 0, 100, n -> { p.x = n / 100f; Store.save(); edDirty = true; }, tx, inb, bd));
+                  addLabel(box, "Vị trí Y % (trên → dưới)", mut);
+                  box.addView(stepRow(Math.round(p.y * 100), 1, 0, 100, n -> { p.y = n / 100f; Store.save(); edDirty = true; }, tx, inb, bd));
+
+                  LinearLayout br = new LinearLayout(this);
+                  LinearLayout.LayoutParams bp1 = new LinearLayout.LayoutParams(0, dp(46), 1f);
+                  bp1.rightMargin = dp(8);
+                  br.addView(tb("🗑 Xóa điểm", inb, dn, bd, 12, v -> {
+                      m.sc().pts.remove(p);
+                      Store.save();
+                      edDirty = true;
+                      closeEd();
+                  }), bp1);
+                  br.addView(tb("Xong", ac, acx, 0, 12, v -> closeEd()), new LinearLayout.LayoutParams(0, dp(46), 1f));
+                  LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(-1, -2);
+                  brp.topMargin = dp(14);
+                  box.addView(br, brp);
+
+                  edLp = lp(real().widthPixels - dp(24), WindowManager.LayoutParams.WRAP_CONTENT,
+                          WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+                  edLp.x = dp(12);
+                  edLp.y = dp(50);
+                  edLp.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
+                  try {
+                      wm.addView(box, edLp);
+                      edView = box;
+                  } catch (Exception e) { toast("Không mở được bảng chỉnh điểm"); }
+              }
+
+              /* ---------- một menu nổi ---------- */
+              class Menu {
+                  final int k, col;
+                  LinearLayout panel, pill, more;
+                  TextView handle, bPlay, bAdd, bDel, bEye, bX, bCol, bRot, addLayer;
+                  WindowManager.LayoutParams pl;
+                  final ArrayList<TextView> marks = new ArrayList<>();
+                  final ArrayList<WindowManager.LayoutParams> markLp = new ArrayList<>();
+                  boolean addMode, delMode, locked, collapsed, vert, shown;
+                  int idx, loopN;
+
+                  Menu(int k) {
+                      this.k = k;
+                      this.col = COL[k % COL.length];
+                      locked = lockA[k];
+                      collapsed = collA[k];
+                      vert = vertA[k];
+                  }
+
+                  Sc sc() { return Store.sc(Store.menus.get(k)); }
+
+                  /* chạy */
+                  void start() {
+                      if (runner == this) return;
+                      Sc s = sc();
+                      if (s.pts.isEmpty()) { toast("Kịch bản của Menu " + (k + 1) + " chưa có điểm nào"); return; }
+                      closeEd();
+                      if (runner != null) runner.stop(null);
+                      for (Menu m : ms) { m.setAdd(false); m.setDel(false); }
+                      runner = this;
+                      idx = 0;
+                      loopN = 0;
+                      setTouch(false);
+                      refreshPlays();
+                      h.post(step);
+                  }
+
+                  void stop(String msg) {
+                      if (runner != this) return;
+                      runner = null;
+                      h.removeCallbacks(step);
+                      setTouch(true);
+                      refreshPlays();
+                      if (msg != null) toast(msg);
+                  }
+
+                  final Runnable step = new Runnable() {
+                      @Override public void run() {
+                          if (runner != Menu.this) return;
+                          Sc s = sc();
+                          if (s.pts.isEmpty()) { stop(null); return; }
+                          if (s.loops > 0 && loopN >= s.loops) { stop("Xong " + s.loops + " vòng"); return; }
+                          if (idx >= s.pts.size()) idx = 0;
+                          Pt p = s.pts.get(idx);
+                          tap(p, idx);
+                          idx++;
+                          if (idx >= s.pts.size()) { idx = 0; loopN++; }
+                          float j = 1f + (rnd.nextFloat() * 2f - 1f) * Store.jitter / 100f;
+                          long d = (long) Math.max(10f, p.d / s.speed * j);
+                          h.postDelayed(this, d);
+                      }
+                  };
+
+                  void tap(Pt p, int i) {
+                      DisplayMetrics dm = real();
+                      Path path = new Path();
+                      path.moveTo(p.x * dm.widthPixels, p.y * dm.heightPixels);
+                      GestureDescription.Builder b = new GestureDescription.Builder();
+                      b.addStroke(new GestureDescription.StrokeDescription(path, 0, Math.max(1, p.h)));
+                      dispatchGesture(b.build(), null, null);
+                      if (i < marks.size()) {
+                          final TextView m = marks.get(i);
+                          m.setAlpha(0.3f);
+                          h.postDelayed(() -> m.setAlpha(1f), 90);
+                      }
+                  }
+
+                  /* điểm chạm */
+                  void clearMarks() {
+                      for (TextView m : marks) { try { wm.removeViewImmediate(m); } catch (Exception e) { } }
+                      marks.clear();
+                      markLp.clear();
+                  }
+
+                  void touch(boolean t) {
+                      for (int i = 0; i < marks.size(); i++) {
+                          WindowManager.LayoutParams q = markLp.get(i);
+                          if (t) q.flags &= ~NT; else q.flags |= NT;
+                          try { wm.updateViewLayout(marks.get(i), q); } catch (Exception e) { }
+                      }
+                  }
+
+                  void marks() {
+                      clearMarks();
+                      if (!Store.showPts || !shown) return;
+                      final DisplayMetrics dm = real();
+                      final Sc s = sc();
+                      final int sz = dp(34);
+                      for (int i = 0; i < s.pts.size(); i++) {
+                          final Pt p = s.pts.get(i);
+                          final int n = i;
+                          final TextView m = new TextView(ClickService.this);
+                          m.setText(delMode ? "✕" : String.valueOf(i + 1));
+                          m.setTextColor(delMode ? 0xFFFFFFFF : 0xFF06251A);
+                          m.setTextSize(14);
+                          m.setTypeface(null, Typeface.BOLD);
+                          m.setGravity(Gravity.CENTER);
+                          m.setBackground(circle(delMode ? 0xCCD64545 : ((col & 0xFFFFFF) | 0xCC000000)));
+                          final WindowManager.LayoutParams q = lp(sz, sz, FB | (runner != null ? NT : 0));
+                          q.x = (int) (p.x * dm.widthPixels) - sz / 2;
+                          q.y = (int) (p.y * dm.heightPixels) - sz / 2;
+                          m.setOnTouchListener(new View.OnTouchListener() {
+                              float sx, sy;
+                              boolean mv;
+                              @Override public boolean onTouch(View v, MotionEvent e) {
+                                  switch (e.getAction()) {
+                                      case MotionEvent.ACTION_DOWN:
+                                          sx = e.getRawX();
+                                          sy = e.getRawY();
+                                          mv = false;
+                                          return true;
+                                      case MotionEvent.ACTION_MOVE:
+                                          if (Math.abs(e.getRawX() - sx) + Math.abs(e.getRawY() - sy) > dp(8)) mv = true;
+                                          if (mv && !delMode) {
+                                              q.x = (int) (e.getRawX() - sz / 2f);
+                                              q.y = (int) (e.getRawY() - sz / 2f);
+                                              try { wm.updateViewLayout(m, q); } catch (Exception ex) { }
+                                          }
+                                          return true;
+                                      case MotionEvent.ACTION_UP:
+                                          if (mv && !delMode) {
+                                              p.x = Math.min(1f, Math.max(0f, e.getRawX() / dm.widthPixels));
+                                              p.y = Math.min(1f, Math.max(0f, e.getRawY() / dm.heightPixels));
+                                              Store.save();
+                                          } else if (!mv) {
+                                              if (delMode) {
+                                                  s.pts.remove(p);
+                                                  Store.save();
+                                                  redraw();
+                                                  toast("Đã xóa điểm " + (n + 1));
+                                              } else {
+                                                  openEd(Menu.this, p, n);
+                                              }
+                                          }
+                                          return true;
+                                  }
+                                  return true;
+                              }
+                          });
+                          try {
+                              wm.addView(m, q);
+                              marks.add(m);
+                              markLp.add(q);
+                          } catch (Exception e) { }
+                      }
+                  }
+
+                  void top() {
+                      if (shown && panel != null && panel.isAttachedToWindow()) {
+                          try {
+                              wm.removeViewImmediate(panel);
+                              wm.addView(panel, pl);
+                          } catch (Exception e) { }
+                      }
+                  }
+
+                  void setAdd(boolean on) {
+                      if (on == addMode) return;
+                      if (on && runner != null) return;
+                      if (on) {
+                          for (Menu m : ms) if (m != this) { m.setAdd(false); m.setDel(false); }
+                          if (delMode) setDel(false);
+                          closeEd();
+                      }
+                      addMode = on;
+                      if (on) {
+                          addLayer = new TextView(ClickService.this);
+                          addLayer.setText("Menu " + (k + 1) + ": chạm vào màn hình để thêm điểm");
+                          addLayer.setTextColor(0xFFFFFFFF);
+                          addLayer.setTextSize(16);
+                          addLayer.setGravity(Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                          addLayer.setPadding(0, dp(70), 0, 0);
+                          addLayer.setBackgroundColor(0x33000000);
+                          addLayer.setOnTouchListener((v, e) -> {
+                              if (e.getAction() == MotionEvent.ACTION_UP) {
+                                  DisplayMetrics dm = real();
+                                  Sc s = sc();
+                                  Pt np = new Pt(e.getRawX() / dm.widthPixels, e.getRawY() / dm.heightPixels, s.delay);
+                                  s.pts.add(np);
+                                  Store.save();
+                                  redraw();
+                                  toast("Đã thêm điểm " + s.pts.size());
+                              }
+                              return true;
+                          });
+                          try {
+                              wm.addView(addLayer, lp(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
+                                      WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                              | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS));
+                          } catch (Exception e) { addMode = false; return; }
+                          redraw();
+                      } else if (addLayer != null) {
+                          try { wm.removeViewImmediate(addLayer); } catch (Exception e) { }
+                          addLayer = null;
+                      }
+                      if (bAdd != null) bAdd.setBackground(circle(addMode ? 0xFF2D6B57 : 0xFF17382E));
+                  }
+
+                  void setDel(boolean on) {
+                      if (on == delMode) return;
+                      if (on && runner != null) return;
+                      if (on) {
+                          for (Menu m : ms) if (m != this) { m.setAdd(false); m.setDel(false); }
+                          setAdd(false);
+                          closeEd();
+                          toast("Chạm vào điểm để xóa");
+                      }
+                      delMode = on;
+                      if (bDel != null) bDel.setBackground(circle(delMode ? 0xFF2D6B57 : 0xFF17382E));
+                      marks();
+                      top();
+                  }
+
+                  /* bảng điều khiển */
+                  String arrow() { return collapsed ? (vert ? "⌄" : "›") : (vert ? "⌃" : "‹"); }
+
+                  void build() {
+                      float z = Store.size;
+                      panel = new LinearLayout(ClickService.this);
+                      panel.setOrientation(LinearLayout.VERTICAL);
+                      panel.setGravity(Gravity.CENTER_HORIZONTAL);
+
+                      bRot = new TextView(ClickService.this);
+                      bRot.setText("⟳");
+                      bRot.setTextColor(0xFFE6F3EE);
+                      bRot.setTextSize(15 * z);
+                      bRot.setGravity(Gravity.CENTER);
+                      GradientDrawable rg = new GradientDrawable();
+                      rg.setShape(GradientDrawable.OVAL);
+                      rg.setColor(0xFF0E2A22);
+                      rg.setStroke(dp(1), 0xFF2D6B57);
+                      bRot.setBackground(rg);
+                      LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(dp(30 * z), dp(30 * z));
+                      rp.bottomMargin = dp(2);
+                      panel.addView(bRot, rp);
+
+                      pill = new LinearLayout(ClickService.this);
+                      pill.setOrientation(vert ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                      pill.setGravity(Gravity.CENTER);
+                      pill.setPadding(dp(8 * z), dp(6 * z), dp(8 * z), dp(6 * z));
+                      GradientDrawable g = new GradientDrawable();
+                      g.setColor(0xF00E2A22);
+                      g.setCornerRadius(dp(40));
+                      g.setStroke(dp(2), col);
+                      pill.setBackground(g);
+
+                      handle = new TextView(ClickService.this);
+                      handle.setText(locked ? "🔒" : "≡");
+                      handle.setTextColor(0xFF8AA59C);
+                      handle.setTextSize(18 * z);
+                      handle.setGravity(Gravity.CENTER);
+                      handle.setLayoutParams(vert ? new LinearLayout.LayoutParams(dp(40 * z), dp(24 * z))
+                              : new LinearLayout.LayoutParams(dp(30 * z), dp(40 * z)));
+
+                      bPlay = mk(runner == this ? "■" : "▶", col, 0xFF06251A, 16);
+                      bAdd = mk("+", addMode ? 0xFF2D6B57 : 0xFF17382E, 0xFFE6F3EE, 20);
+                      bDel = mk("🗑", delMode ? 0xFF2D6B57 : 0xFF17382E, 0xFFE6F3EE, 16);
+                      bEye = mk("👁", 0xFF17382E, 0xFFE6F3EE, 16);
+                      bX = mk("✕", 0xFF17382E, 0xFFE6F3EE, 16);
+                      bCol = mk(arrow(), 0xFF17382E, 0xFFE6F3EE, 20);
+                      more = new LinearLayout(ClickService.this);
+                      more.setOrientation(vert ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+                      more.addView(bAdd);
+                      more.addView(bDel);
+                      more.addView(bEye);
+                      more.addView(bX);
+                      more.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+                      pill.addView(handle);
+                      pill.addView(bPlay);
+                      pill.addView(more);
+                      pill.addView(bCol);
+                      panel.addView(pill);
+                      panel.setAlpha(Store.opacity / 100f);
+
+                      bPlay.setOnClickListener(v -> { if (runner == this) stop("Đã dừng"); else start(); });
+                      bAdd.setOnClickListener(v -> setAdd(!addMode));
+                      bDel.setOnClickListener(v -> setDel(!delMode));
+                      bEye.setOnClickListener(v -> { Store.showPts = !Store.showPts; Store.save(); redraw(); });
+                      bX.setOnClickListener(v -> close());
+                      bCol.setOnClickListener(v -> {
+                          collapsed = !collapsed;
+                          collA[k] = collapsed;
+                          more.setVisibility(collapsed ? View.GONE : View.VISIBLE);
+                          bCol.setText(arrow());
+                          try { wm.updateViewLayout(panel, pl); } catch (Exception e) { }
+                      });
+                      bRot.setOnClickListener(v -> {
+                          vert = !vert;
+                          vertA[k] = vert;
+                          DisplayMetrics dm = real();
+                          if (vert) {
+                              pl.x = Math.min(pl.x, dm.widthPixels - dp(70));
+                              pl.y = Math.max(dp(36), Math.min(pl.y, dm.heightPixels - dp(380)));
+                          }
+                          pos[k][0] = pl.x;
+                          pos[k][1] = pl.y;
+                          rebuild();
+                      });
+
+                      handle.setOnTouchListener(new View.OnTouchListener() {
+                          float dx, dy;
+                          int sx, sy, tick;
+                          boolean moved, done;
+                          final Runnable tk = new Runnable() {
+                              @Override public void run() {
+                                  tick++;
+                                  if (tick >= 5) {
+                                      done = true;
+                                      locked = !locked;
+                                      lockA[k] = locked;
+                                      handle.setText(locked ? "🔒" : "≡");
+                                      toast(locked ? "Đã khóa vị trí. Giữ 5 giây để mở khóa" : "Đã mở khóa vị trí");
+                                  } else {
+                                      handle.setText(String.valueOf(5 - tick));
+                                      h.postDelayed(this, 1000);
+                                  }
+                              }
+                          };
+                          @Override public boolean onTouch(View v, MotionEvent e) {
+                              switch (e.getAction()) {
+                                  case MotionEvent.ACTION_DOWN:
+                                      dx = e.getRawX(); dy = e.getRawY(); sx = pl.x; sy = pl.y;
+                                      moved = false; done = false; tick = 0;
+                                      h.postDelayed(tk, 1000);
+                                      return true;
+                                  case MotionEvent.ACTION_MOVE:
+                                      if (Math.abs(e.getRawX() - dx) + Math.abs(e.getRawY() - dy) > dp(8)) {
+                                          if (!moved) {
+                                              moved = true;
+                                              h.removeCallbacks(tk);
+                                              if (!done) handle.setText(locked ? "🔒" : "≡");
+                                          }
+                                          if (!locked && !done) {
+                                              pl.x = sx + (int) (e.getRawX() - dx);
+                                              pl.y = sy + (int) (e.getRawY() - dy);
+                                              pos[k][0] = pl.x;
+                                              pos[k][1] = pl.y;
+                                              try { wm.updateViewLayout(panel, pl); } catch (Exception ex) { }
+                                          }
+                                      }
+                                      return true;
+                                  case MotionEvent.ACTION_UP:
+                                  case MotionEvent.ACTION_CANCEL:
+                                      h.removeCallbacks(tk);
+                                      if (!done) handle.setText(locked ? "🔒" : "≡");
+                                      return true;
+                              }
+                              return false;
+                          }
+                      });
+                  }
+
+                  void rebuild() {
+                      try { wm.removeViewImmediate(panel); } catch (Exception e) { }
+                      build();
+                      try { wm.addView(panel, pl); } catch (Exception e) { }
+                  }
+
+                  void show() {
+                      if (shown) return;
+                      if (pl == null) {
+                          pl = lp(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, FB);
+                          pl.x = pos[k][0] >= 0 ? pos[k][0] : dp(12);
+                          pl.y = pos[k][1] >= 0 ? pos[k][1] : dp(200 + 70 * k);
+                      }
+                      build();
+                      shown = true;
+                      marks();
+                      try { wm.addView(panel, pl); } catch (Exception e) { shown = false; toast("Không hiện được menu nổi"); }
+                  }
+
+                  void close() {
+                      Store.hid.set(k, true);
+                      Store.save();
+                      toast("Đã tắt Menu " + (k + 1) + ". Mở app và bấm Kích hoạt để dùng lại");
+                      destroy();
+                      ms.remove(this);
+                      sig = menuSig();
+                  }
+
+                  void destroy() {
+                      if (runner == this) { runner = null; h.removeCallbacks(step); setTouch(true); refreshPlays(); }
+                      addMode = false;
+                      delMode = false;
+                      if (addLayer != null) {
+                          try { wm.removeViewImmediate(addLayer); } catch (Exception e) { }
+                          addLayer = null;
+                      }
+                      clearMarks();
+                      if (shown) {
+                          try { wm.removeViewImmediate(panel); } catch (Exception e) { }
+                          shown = false;
+                      }
+                  }
+              }
+          }
+          ACEOF
+          mkdir -p autoclick/app/src/main/java/com/tuchay/autoclick
+          cat > autoclick/app/src/main/java/com/tuchay/autoclick/MainActivity.java <<'ACEOF'
+          package com.tuchay.autoclick;
+
+          import android.app.Activity;
+          import android.content.Intent;
+          import android.content.res.Configuration;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.provider.Settings;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Toast;
+
+          public class MainActivity extends Activity {
+              WebView web;
+              boolean paused;
+              final Handler hd = new Handler(Looper.getMainLooper());
+
+              boolean dark() {
+                  return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+              }
+
+              class Bridge {
+                  @JavascriptInterface public String load() { return Store.toJson(); }
+
+                  @JavascriptInterface public void save(final String j) {
+                      runOnUiThread(() -> {
+                          if (Store.fromJson(j)) {
+                              Store.save();
+                              if (ClickService.inst != null) ClickService.inst.onState();
+                          }
+                      });
+                  }
+
+                  @JavascriptInterface public boolean serviceOn() { return ClickService.inst != null; }
+                  @JavascriptInterface public boolean isDark() { return dark(); }
+
+                  @JavascriptInterface public void openAccessibility() {
+                      runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+                  }
+
+                  @JavascriptInterface public void runMenu(final int k) { act(k, false); }
+                  @JavascriptInterface public void addPoint(final int k) { act(k, true); }
+              }
+
+              void act(final int k, final boolean add) {
+                  runOnUiThread(() -> {
+                      if (ClickService.inst == null) {
+                          Toast.makeText(this, "Hãy bật quyền Trợ năng trước", Toast.LENGTH_SHORT).show();
+                          return;
+                      }
+                      moveTaskToBack(true);
+                      hd.postDelayed(() -> { if (ClickService.inst != null) ClickService.inst.menuAction(k, add); }, 1200);
+                  });
+              }
+
+              @Override protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  Store.init(this);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setAllowFileAccess(true);
+                  s.setSupportZoom(false);
+                  s.setTextZoom(100);
+                  web.setBackgroundColor(dark() ? 0xFF0D1714 : 0xFFF3F6F5);
+                  web.addJavascriptInterface(new Bridge(), "Android");
+                  web.setWebViewClient(new WebViewClient());
+                  web.loadUrl("file:///android_asset/index.html");
+                  setContentView(web);
+              }
+
+              @Override protected void onPause() {
+                  super.onPause();
+                  paused = true;
+              }
+
+              @Override protected void onResume() {
+                  super.onResume();
+                  if (paused && web != null) web.evaluateJavascript("window.onAppResume&&window.onAppResume()", null);
+              }
+          }
+          ACEOF
+
+      - name: Build APK
+        working-directory: autoclick
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoClick-APK
+          path: autoclick/app/build/outputs/apk/debug/app-debug.apk
